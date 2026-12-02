@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ATS Score Lab</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#fafaf7;--card:#fff;--tx:#1d1d1b;--mut:#6b6b66;--ac:#4f46e5;--ok:#16a34a;--wn:#d97706;--bd:#e4e4de}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15151a;--card:#1f1f27;--tx:#ececf1;--mut:#9a9aa8;--ac:#818cf8;--bd:#33333f}}
+:root[data-theme="dark"]{--bg:#15151a;--card:#1f1f27;--tx:#ececf1;--mut:#9a9aa8;--ac:#818cf8;--bd:#33333f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:1.7rem;margin:.2em 0}.sub{color:var(--mut);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
+textarea{width:100%;min-height:200px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);padding:10px;font:14px/1.4 ui-monospace,monospace;resize:vertical}
+.jd{min-height:90px}
+label.f{display:inline-block;border:1px dashed var(--ac);color:var(--ac);padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:600}
+button{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:11px 22px;font-size:1rem;font-weight:700;cursor:pointer}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.big{text-align:center}.score{font-size:4rem;font-weight:800;line-height:1}
+.verdict{font-weight:700;margin-top:4px}
+.bar{height:10px;background:var(--bd);border-radius:6px;overflow:hidden;margin:4px 0 12px}
+.bar i{display:block;height:100%;background:var(--ac)}
+.lbl{display:flex;justify-content:space-between;font-size:.92rem}
+.tags span{display:inline-block;margin:3px 4px 3px 0;padding:2px 9px;border-radius:99px;font-size:.82rem;border:1px solid var(--bd)}
+.hit{background:color-mix(in srgb,var(--ok) 15%,transparent)}.miss{color:var(--mut)}
+ul{padding-left:20px;margin:6px 0}li{margin:4px 0}
+.note{color:var(--mut);font-size:.85rem}
+</style></head><body><main>
+<h1>ATS Score Lab 🎯</h1>
+<p class="sub">Paste or upload your resume, get a score out of 100 and a to-do list. Runs 100% in your browser, so your resume never leaves your device.</p>
+
+<div class="card">
+<div class="row"><label class="f">📄 Upload PDF / TXT<input id="file" type="file" accept=".pdf,.txt" hidden></label><span id="fn" class="note">or paste text below</span></div>
+<textarea id="txt" placeholder="Paste resume text here..."></textarea>
+<p class="note" style="margin:10px 0 4px">Optional: paste a job description to check keyword match</p>
+<textarea id="jd" class="jd" placeholder="Job description (optional)"></textarea>
+<div class="row" style="margin-top:12px"><button id="go">Score my resume</button></div>
+</div>
+<div id="out"></div>
+<p class="note">Heuristic ATS simulation, not a real recruiter system. Use the score as a checklist, not a verdict.</p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let pages=null;
+const G={
+ "ML fundamentals":["regression","classification","clustering","random forest","xgboost","lightgbm","feature engineering","cross-validation","cross validation","hyperparameter","grid search","svm","decision tree","ensemble","scikit-learn","sklearn","recommendation"],
+ "Deep learning & GenAI":["neural network","deep learning","cnn","rnn","lstm","transformer","pytorch","tensorflow","keras","nlp","computer vision","opencv","llm","rag","langchain","hugging face","huggingface","fine-tun","prompt engineering","reinforcement"],
+ "Data prep & evaluation":["pandas","numpy","sql","data cleaning","preprocessing","missing value","etl","precision","recall","f1","roc","auc","rmse","mae","confusion matrix","shap","lime","eda","augmentation"],
+ "Deployment & MLOps":["docker","fastapi","flask","streamlit","mlflow","aws","azure","gcp","sagemaker","git","github","ci/cd","kubernetes","deployed","api","vertex","databricks","weights & biases","wandb"]};
+const VERBS="built developed designed implemented trained deployed created optimized improved reduced increased led analyzed engineered automated fine-tuned evaluated achieved launched integrated architected delivered boosted".split(" ");
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+async function readPdf(f){
+ const buf=await f.arrayBuffer();
+ pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+ const pdf=await pdfjsLib.getDocument({data:buf}).promise;pages=pdf.numPages;let t="";
+ for(let i=1;i<=pdf.numPages;i++){const p=await pdf.getPage(i);const c=await p.getTextContent();
+  let last=null;for(const it of c.items){if(last!==null&&Math.abs(it.transform[5]-last)>2)t+="\n";t+=it.str+" ";last=it.transform[5];}t+="\n";}
+ return t;}
+$("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("fn").textContent=f.name;pages=null;
+ try{$("txt").value=f.name.endsWith(".pdf")?await readPdf(f):await f.text();}
+ catch(err){$("fn").textContent="Couldn't read that file. Try pasting the text instead.";}};
+
+function analyze(t,jd){
+ const low=t.toLowerCase(),words=(t.match(/\b[\w'+#.-]+\b/g)||[]).length;
+ const lines=t.split("\n").map(s=>s.trim()).filter(Boolean);
+ const bullets=lines.filter(l=>/^[•▪●◦\-–*·]/.test(l)||(l.split(" ").length>7&&/^[A-Z]/.test(l)));
+ const cats=[],tips=[];
+ // contact
+ const em=/[\w.+-]+@[\w-]+\.[\w.]+/.test(t),ph=/(\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}|\b\d{10}\b/.test(t),
+  li=/linkedin\.com\/in\//i.test(t),gh=/github\.com\/[\w-]+|portfolio|\.(dev|io|me)\b/i.test(t);
+ let c=(em?4:0)+(ph?3:0)+(li?4:0)+(gh?4:0);cats.push(["Contact & links",c,15]);
+ if(!em)tips.push("Add a professional email address.");if(!ph)tips.push("Add a 10-digit phone number.");
+ if(!li)tips.push("Add your LinkedIn URL (linkedin.com/in/...).");if(!gh)tips.push("Add a GitHub or portfolio link. For AI/ML roles this is non-negotiable.");
+ // sections
+ const sec={"Education":/education|academic/,"Experience / Internship":/experience|internship|employment/,"Projects":/projects?\b/,"Skills":/skills|technologies|tech stack/,"Summary":/summary|objective|profile|about/};
+ const found=Object.entries(sec).filter(([k,r])=>lines.some(l=>l.length<40&&r.test(l.toLowerCase())));
+ const missing=Object.keys(sec).filter(k=>!found.some(f=>f[0]==k));
+ let s=found.length*3;cats.push(["Standard sections",s,15]);
+ missing.filter(m=>m!="Summary").forEach(m=>tips.push(`No clear "${m}" heading found. ATS parsers look for standard section names.`));
+ // length
+ let lp=10;if(pages&&pages>1){lp-=6;tips.push(`Resume is ${pages} pages. Aim for one page.`);}
+ if(words<250){lp-=4;tips.push("Resume looks thin (<250 words). Add detail on projects and outcomes.");}
+ else if(words>750){lp-=3;tips.push("Resume is wordy (>750 words). Trim to the strongest evidence.");}
+ cats.push(["Length & readability",clamp(lp,0,10),10]);
+ // keywords
+ const kwRes=[];let kwScore=0;
+ for(const [g,arr] of Object.entries(G)){const hit=arr.filter(k=>low.includes(k)),miss=arr.filter(k=>!low.includes(k));
+  const pts=clamp(Math.round(hit.length/6*10),0,10);kwScore+=pts;kwRes.push([g,hit,miss]);cats.push([g,pts,10]);
+  if(pts<5)tips.push(`Weak coverage in "${g}". Show real work using: ${miss.slice(0,4).join(", ")}.`);}
+ // impact
+ const num=bullets.filter(b=>/\d+\s?%|\d{2,}|\bx\b|\$|₹/.test(b)).length,
+  verb=bullets.filter(b=>VERBS.some(v=>b.toLowerCase().replace(/^[^a-z]+/,"").startsWith(v))).length;
+ const nb=Math.max(bullets.length,1);
+ let imp=clamp(Math.round((num/nb)*10)+Math.round((verb/nb)*5),0,15);cats.push(["Impact & action verbs",imp,15]);
+ if(num/nb<.3)tips.push(`Only ${num} of ${bullets.length} bullets have numbers. Add metrics (accuracy 92%, latency -30%, 10k rows).`);
+ if(verb/nb<.5)tips.push("Start bullets with strong verbs: Built, Trained, Deployed, Optimized.");
+ // project evidence
+ const ev=["deployed","live","streamlit","fastapi","flask","docker","github.com","hugging face","api","end-to-end","production"].filter(k=>low.includes(k)).length;
+ const pe=clamp(ev*2,0,10);cats.push(["Project evidence",pe,10]);
+ if(pe<6)tips.push("Projects need proof: deployed link, repo, or end-to-end pipeline wording.");
+ if(/skills/.test(low)&&bullets.length<4)tips.push("Few experience/project bullets found. Skills lists alone don't earn credit.");
+ const total=cats.reduce((a,c)=>a+c[1],0),max=cats.reduce((a,c)=>a+c[2],0);
+ const score=Math.round(total/max*100);
+ // jd
+ let jdr=null;if(jd.trim().length>30){
+  const stop=new Set("the and for with you our are will have that this from your who not but can all any has was were been their they them what when where which about into over such than then also more most other some work team role job experience years year ability skills strong knowledge good must should able including using use etc".split(" "));
+  const tok=[...new Set((jd.toLowerCase().match(/[a-z][a-z+#.\-]{2,}/g)||[]).filter(w=>!stop.has(w)))];
+  const h=tok.filter(w=>low.includes(w)),m=tok.filter(w=>!low.includes(w));
+  jdr={pct:Math.round(h.length/Math.max(tok.length,1)*100),miss:m.slice(0,25)};}
+ return{score,cats,kwRes,tips,jdr,words,pages,bullets:bullets.length};}
+
+function render(r){
+ const v=r.score>=80?"Interview-ready 🚀":r.score>=65?"Solid, a few fixes away 🛠️":r.score>=45?"Needs real work 🧱":"Back to the drawing board ✏️";
+ let h=`<div class="card big"><div class="score">${r.score}<span style="font-size:1.4rem;color:var(--mut)">/100</span></div><div class="verdict">${v}</div>
+ <div class="note">${r.words} words · ${r.bullets} bullets${r.pages?` · ${r.pages} page(s)`:""}</div></div>`;
+ h+=`<div class="card"><b>Category breakdown</b><div style="margin-top:10px">`+r.cats.map(([n,s,m])=>`<div class="lbl"><span>${n}</span><span>${s}/${m}</span></div><div class="bar"><i style="width:${s/m*100}%"></i></div>`).join("")+`</div></div>`;
+ h+=`<div class="card"><b>🔧 Fix list (highest impact first)</b><ul>`+(r.tips.length?r.tips.slice(0,10).map(t=>`<li>${t}</li>`).join(""):"<li>Nothing major. Nice.</li>")+`</ul></div>`;
+ h+=`<div class="card"><b>Keyword map</b>`+r.kwRes.map(([g,hit,miss])=>`<p style="margin:12px 0 2px" class="note">${g}</p><div class="tags">${hit.map(k=>`<span class="hit">✓ ${k}</span>`).join("")}${miss.slice(0,8).map(k=>`<span class="miss">${k}</span>`).join("")}</div>`).join("")+`</div>`;
+ if(r.jdr)h+=`<div class="card"><b>Job description match: ${r.jdr.pct}%</b><p class="note">Terms in the JD missing from your resume (add only the ones you can honestly back up):</p><div class="tags">${r.jdr.miss.map(k=>`<span class="miss">${k}</span>`).join("")}</div></div>`;
+ $("out").innerHTML=h;$("out").scrollIntoView({behavior:"smooth"});}
+$("go").onclick=()=>{const t=$("txt").value;if(t.trim().length<80){$("fn").textContent="Add a bit more resume text first 🙂";return;}render(analyze(t,$("jd").value));};
+</script></body></html>
